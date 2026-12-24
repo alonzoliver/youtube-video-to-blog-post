@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://youtube-video-to-blog-post.linkedidea.com/sitemap.xml
