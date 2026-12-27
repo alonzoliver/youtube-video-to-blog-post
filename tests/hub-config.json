@@ -8,7 +8,30 @@
  "full_privacy_url": "https://www.linkedidea.com/privacy",
  "updated": "2026-12-27",
  "sections": [
-  {"slug": "readykit", "name": "ReadyKit", "type": "articles", "description": "Home emergency and power outage readiness guides, with every fact cited to an official source."},
-  {"slug": "video-notes", "name": "Video Notes", "type": "generated", "description": "Plain-language summaries of YouTube videos on one topic, plus a $1.99 service that turns your own video into a blog post."}
- ]
+  {
+   "slug": "readykit",
+   "name": "ReadyKit",
+   "type": "articles",
+   "description": "Home emergency and power outage readiness guides, with every fact cited to an official source.",
+   "icon": "readykit",
+   "cover": "emergency-kit"
+  },
+  {
+   "slug": "video-notes",
+   "name": "Video Notes",
+   "type": "generated",
+   "description": "Plain-language summaries of YouTube videos on one topic, plus a $1.99 service that turns your own video into a blog post.",
+   "icon": "video-notes",
+   "cover": "cover-video-notes"
+  }
+ ],
+ "hub_cover": "cover-hub",
+ "categories": {
+  "water": "Water",
+  "food": "Food",
+  "kits": "Kits and bags",
+  "power": "Power outages",
+  "weather": "Weather",
+  "plans": "Plans and people"
+ }
 }

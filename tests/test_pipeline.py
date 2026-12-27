@@ -80,6 +80,11 @@ class BuildTests(unittest.TestCase):
             page = open(os.path.join(out, "video-notes", "best-budget-microphone-for-youtube", "index.html")).read()
             self.assertIn('<link rel="canonical" href="https://blogs.linkedidea.com/video-notes/best-budget-microphone-for-youtube/">', page)
             self.assertIn('aria-label="Breadcrumb"', page)
+            self.assertIn('<link rel="icon" href="/assets/favicon.svg"', page)
+            self.assertIn('property="og:image" content="https://blogs.linkedidea.com/assets/img/cover-video-notes-1200.jpg"', page)
+            self.assertRegex(page, r'<figure class="heroimg"><picture>.*?alt="[^"]+" width="1200" height="800"')
+            self.assertIn('<ul class="products">', page)
+            self.assertIn('<nav class="toc"', page)
 
     def test_empty_index_says_posts_coming_and_has_order_button(self):
         with tempfile.TemporaryDirectory() as d:
