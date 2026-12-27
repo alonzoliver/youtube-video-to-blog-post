@@ -1,47 +1,34 @@
 #!/usr/bin/env python3
-"""Render the static blog from post JSON files.
+"""Render the Video Notes section of the blogs hub (blogs.linkedidea.com) from post JSON files.
 
-  python3 site/build.py --posts <dir of *.json> --out <site dir> [--config site/config.json]
+  python3 site/build.py --posts <dir of *.json> --out <hub site dir> --hub-config <hub config.json> [--config site/config.json]
 
-Output: index.html, <slug>/index.html per post, affiliate-disclosure/, 404.html,
-sitemap.xml, robots.txt, llms.txt. Every string from a post is HTML-escaped.
+Writes only <out>/video-notes/: index.html, <post-slug>/index.html per post and posts.json (a manifest the hub
+build reads for its sitemap and home page). The hub (alonzoliver/linkedidea infrastructure/poc-site-src/blogs)
+owns the home page, about, contact, privacy, disclosure, sitemap.xml, robots.txt and /assets/style.css.
+The one Amazon tag lives in the hub config. Every string from a post is HTML-escaped.
 Disclosures are injected here, never by the post author.
 """
 import argparse
-import datetime
 import glob
 import html
 import json
 import os
 import re
+import shutil
 import sys
 import urllib.parse
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "scripts"))
 from common import PLACEHOLDER_TAG, SLUG, VIDEO_ID  # noqa: E402
 
+SECTION = "video-notes"
 AMAZON_SENTENCE = "As an Amazon Associate I earn from qualifying purchases."
 NO_TAG_NOTICE = "Amazon links on this page are plain search links. We do not earn from them yet."
 FTC_TEXT = ("Affiliate disclosure: links marked sponsored may be affiliate links. If you buy through one we may earn "
-            "a commission at no extra cost to you. We only link products that are named in the videos we summarize, "
-            "and the commission does not change what we write.")
+            "a commission at no extra cost to you. The commission does not change what we write.")
 FTC_SHORT = "Links marked sponsored may be affiliate links; we may earn a commission at no extra cost to you."
 AI_TEXT = "These summaries are written by AI from video captions and checked by an automated validator. Watch the source videos for the full story."
-
-CSS = """:root{--ink:#1c2230;--mut:#586074;--acc:#0b5fff;--soft:#f3f6fb;--line:#dde3ee}
-*{box-sizing:border-box}body{margin:0;font:17px/1.65 system-ui,-apple-system,Segoe UI,sans-serif;color:var(--ink)}
-.w{max-width:760px;margin:0 auto;padding:0 18px}
-header.top{border-bottom:1px solid var(--line)}header.top .w{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;padding:12px 18px}
-header.top a{color:var(--ink);text-decoration:none;font-size:15px}header.top a.brand{font-weight:700;margin-right:auto}
-.hero{background:var(--soft);padding:30px 0 22px;border-bottom:1px solid var(--line)}
-h1{font-size:clamp(26px,5vw,38px);line-height:1.2;margin:.1em 0 .3em}h2{margin-top:1.7em;line-height:1.3}
-.lead{color:var(--mut);font-size:19px;margin:0}a{color:var(--acc)}
-.disc{font-size:14px;border-left:4px solid #b45309;background:#fffbeb;padding:6px 12px;margin:16px 0}
-.card{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:20px 0}
-.btn{display:inline-block;background:#c2410c;color:#fff;border-radius:8px;padding:13px 24px;font-weight:700;text-decoration:none}
-.video{position:relative;padding-top:56.25%;margin:10px 0;background:#000}.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
-.note,.meta{font-size:14px;color:var(--mut)}ul.tight li{margin:5px 0}
-footer{background:var(--soft);border-top:1px solid var(--line);margin-top:40px;padding:22px 0;font-size:14px;color:var(--mut)}"""
 
 
 def esc(s):
@@ -66,24 +53,29 @@ def amazon_disclosure(cfg):
     return AMAZON_SENTENCE if affiliate_tag(cfg) else NO_TAG_NOTICE
 
 
-def page(cfg, title, description, path, body, jsonld=None, noindex=False):
-    host = cfg["host"]
-    url = "https://%s%s" % (host, path)
-    ld = '<script type="application/ld+json">%s</script>' % json.dumps(jsonld).replace("<", "\\u003c") if jsonld else ""
-    robots = '<meta name="robots" content="noindex">' if noindex else ""
+def page(cfg, title, description, path, body, crumbs, h1, lead, og_type="website"):
+    """Same chrome as the hub build (header nav, breadcrumb, footer). crumbs: [(label, path)] after 'Blogs'."""
+    url = "https://%s%s" % (cfg["host"], path)
+    trail = [("Blogs", "/")] + crumbs
+    items = ['<li><a href="%s">%s</a></li>' % (esc(p), esc(l)) for l, p in trail[:-1]] + ['<li aria-current="page">%s</li>' % esc(trail[-1][0])]
+    ld = {"@context": "https://schema.org", "@type": "BreadcrumbList", "itemListElement": [
+        {"@type": "ListItem", "position": i + 1, "name": l, "item": "https://%s%s" % (cfg["host"], p)} for i, (l, p) in enumerate(trail)]}
+    nav = "".join('<a href="/%s/">%s</a>' % (s["slug"], esc(s["name"])) for s in cfg["sections"])
     return """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>%(t)s</title><meta name="description" content="%(d)s"><link rel="canonical" href="%(u)s">%(r)s
-<meta property="og:title" content="%(t)s"><meta property="og:description" content="%(d)s"><meta property="og:type" content="website"><meta property="og:url" content="%(u)s">
-%(ld)s<style>%(css)s</style></head><body>
-<header class="top"><div class="w"><a class="brand" href="/">%(n)s</a><a href="/#order">Order a post, %(p)s</a><a href="/affiliate-disclosure/">Disclosure</a></div></header>
+<title>%(t)s</title><meta name="description" content="%(d)s"><link rel="canonical" href="%(u)s">
+<meta property="og:title" content="%(t)s"><meta property="og:description" content="%(d)s"><meta property="og:type" content="%(og)s"><meta property="og:url" content="%(u)s"><meta property="og:site_name" content="%(n)s">
+<script type="application/ld+json">%(ld)s</script><link rel="stylesheet" href="/assets/style.css"></head><body>
+<header class="top"><div class="w"><a class="brand" href="/">%(n)s</a>%(nav)s<a href="/about/">About</a></div></header>
+<div class="w"><nav class="crumbs" aria-label="Breadcrumb"><ol>%(crumbs)s</ol></nav></div>
+<div class="hero"><div class="w"><h1>%(h1)s</h1><p class="lead">%(lead)s</p></div></div>
 %(body)s
-<footer><div class="w"><p>%(amz)s</p><p>%(ftc)s</p><p>%(ai)s</p><p>%(n)s is an independent service, not affiliated with YouTube or Google. Questions: <a href="mailto:%(em)s">%(em)s</a>.
-<br><a href="/affiliate-disclosure/">Disclosure</a> &middot; <a href="/llms.txt">llms.txt</a> &middot; <a href="/sitemap.xml">Sitemap</a></p></div></footer>
+<footer><div class="w"><p>%(amz)s</p><p>%(ftc)s</p><p>%(ai)s</p><p><a href="/affiliate-disclosure/">Affiliate disclosure</a> &middot; <a href="/about/">About</a> &middot; <a href="/contact/">Contact</a> &middot; <a href="/privacy/">Privacy</a> &middot; <a href="/sitemap.xml">Sitemap</a></p><p>%(co)s, %(addr)s. Not affiliated with YouTube or Google.</p></div></footer>
 </body></html>
-""" % {"t": esc(title), "d": esc(description), "u": esc(url), "r": robots, "ld": ld, "css": CSS, "n": esc(cfg["site_name"]),
-       "p": esc(cfg["order_price"]), "body": body, "amz": esc(amazon_disclosure(cfg)),
-       "ftc": esc(FTC_TEXT), "ai": esc(AI_TEXT), "em": esc(cfg["support_email"])}
+""" % {"t": esc(title), "d": esc(description), "u": esc(url), "og": og_type, "n": esc(cfg["site_name"]),
+       "ld": json.dumps(ld).replace("<", "\\u003c"), "nav": nav, "crumbs": "".join(items), "h1": esc(h1), "lead": esc(lead),
+       "body": body, "amz": esc(amazon_disclosure(cfg)), "ftc": esc(FTC_TEXT), "ai": esc(AI_TEXT),
+       "co": esc(cfg["company"]), "addr": esc(cfg["address"])}
 
 
 def order_card(cfg):
@@ -108,13 +100,16 @@ def load_posts(posts_dir):
     return posts
 
 
+def post_path(p):
+    return "/%s/%s/" % (SECTION, p["slug"])
+
+
 def render_post(cfg, p):
     tag = affiliate_tag(cfg)
     by_id = {v["id"]: v for v in p["videos"]}
-    o = ['<div class="hero"><div class="w"><p class="meta">Published %s &middot; summary of %d videos</p><h1>%s</h1><p class="lead">%s</p></div></div>' % (
-        esc(p["date"]), len(p["videos"]), esc(p["title"]), esc(p["summary"]))]
-    o.append('<main class="w"><p class="disc"><strong>Disclosure:</strong> %s %s <a href="/affiliate-disclosure/">Details</a></p>' % (
-        esc(amazon_disclosure(cfg)), esc(FTC_SHORT)))
+    o = ['<main class="w"><p class="disc"><strong>Disclosure:</strong> %s %s <a href="/affiliate-disclosure/">Details</a></p>' % (
+        esc(amazon_disclosure(cfg)), esc(FTC_SHORT))]
+    o.append('<p class="meta">Published %s &middot; summary of %d videos</p>' % (esc(p["date"]), len(p["videos"])))
     o.append("<h2>Key takeaways</h2><ul class=\"tight\">%s</ul>" % "".join("<li>%s</li>" % esc(t) for t in p["takeaways"]))
     for s in p["sections"]:
         o.append("<h2>%s</h2>%s" % (esc(s["heading"]), "".join("<p>%s</p>" % esc(x) for x in s["paragraphs"])))
@@ -135,75 +130,69 @@ def render_post(cfg, p):
         o.append("<p>No products were named in these videos.</p>")
     o.append(order_card(cfg))
     o.append("</main>")
-    ld = {"@context": "https://schema.org", "@type": "Article", "headline": p["title"], "description": p["description"],
-          "datePublished": p["date"], "inLanguage": "en-US", "mainEntityOfPage": "https://%s/%s/" % (cfg["host"], p["slug"])}
-    return page(cfg, "%s | %s" % (p["title"], cfg["site_name"]), p["description"], "/%s/" % p["slug"], "\n".join(o), ld)
+    name = cfg["section_name"]
+    return page(cfg, "%s | %s" % (p["title"], name), p["description"], post_path(p), "\n".join(o),
+                [(name, "/%s/" % SECTION), (p["title"], post_path(p))], p["title"], p["summary"], og_type="article")
 
 
-def render_home(cfg, posts):
-    o = ['<div class="hero"><div class="w"><h1>YouTube Video to Blog Post</h1><p class="lead">Send a YouTube link. Get a clean blog post, show notes and chapters you can paste on your site. %s a video.</p></div></div><main class="w">' % esc(cfg["order_price"])]
+def render_index(cfg, posts):
+    o = ['<main class="w">']
     o.append(order_card(cfg))
     o.append("<h2>What you get</h2><ul class=\"tight\"><li>A blog post of 600 to 1,200 words from what was said in the video.</li><li>Show notes and chapters for the video description.</li><li>Three title ideas and a meta description.</li></ul>")
-    o.append("<h2>Free sample posts</h2><p>Each post below summarizes several YouTube videos on one topic. They show the kind of post you get.</p>")
+    o.append("<h2>Video notes</h2><p>Each post summarizes several YouTube videos on one topic. They show the kind of post you get.</p>")
     if posts:
-        o.append('<ul class="tight">%s</ul>' % "".join('<li><a href="/%s/">%s</a> <span class="meta">%s</span></li>' % (esc(p["slug"]), esc(p["title"]), esc(p["date"])) for p in posts))
+        o.append('<ul class="tight">%s</ul>' % "".join('<li><a href="%s">%s</a> <span class="meta">%s</span></li>' % (
+            esc(post_path(p)), esc(p["title"]), esc(p["date"])) for p in posts))
+        o.append('<p class="disc">%s Posts may link to Amazon for products named in the videos. <a href="/affiliate-disclosure/">Disclosure</a></p>' % esc(amazon_disclosure(cfg)))
     else:
-        o.append("<p>The first sample posts are being written. Check back soon.</p>")
-    o.append('<p class="disc">%s Posts may link to Amazon for products named in the videos. <a href="/affiliate-disclosure/">Disclosure</a></p>' % esc(amazon_disclosure(cfg)))
+        o.append("<p>Posts are coming. The first video summaries are being prepared and will appear here. Nothing is published yet.</p>")
     o.append("<h2>Questions</h2><p><strong>Does it work on any video?</strong> It works on videos with captions, including most auto-captioned English videos.</p>"
              "<p><strong>Is it AI?</strong> Yes. An AI drafts the post from the captions and an automated check runs before it is sent.</p>"
-             "<p><strong>Refunds?</strong> If it is not useful, reply to the email and you get your %s back.</p></main>" % esc(cfg["order_price"]))
-    ld = {"@context": "https://schema.org", "@type": "Service", "name": "YouTube video to blog post", "description": cfg["home_description"],
-          "url": "https://%s/" % cfg["host"], "offers": {"@type": "Offer", "price": "1.99", "priceCurrency": "USD", "url": cfg["order_url"]}}
-    return page(cfg, cfg["home_title"], cfg["home_description"], "/", "\n".join(o), ld)
-
-
-def render_disclosure(cfg):
-    body = ('<div class="hero"><div class="w"><h1>Affiliate Disclosure</h1></div></div><main class="w">'
-            "<p>%s</p><p>%s</p><p>Product links go to Amazon search results. When the Amazon tag is not set, links carry no tag and we earn nothing from them.</p>"
-            "<p>%s</p><p>We do not publish fake reviews, star ratings or prices. A product is linked only when it is named in a source video.</p></main>") % (
-        esc(amazon_disclosure(cfg)), esc(FTC_TEXT), esc(AI_TEXT))
-    return page(cfg, "Affiliate Disclosure | %s" % cfg["site_name"], "How this site earns money from Amazon links and how posts are written.", "/affiliate-disclosure/", body)
+             "<p><strong>Refunds?</strong> If it is not useful, reply to the email and you get your %s back. Orders email: <a href=\"mailto:%s\">%s</a>.</p></main>" % (
+                 esc(cfg["order_price"]), esc(cfg["contact_email"]), esc(cfg["contact_email"])))
+    return page(cfg, cfg["home_title"], cfg["home_description"], "/%s/" % SECTION, "\n".join(o),
+                [(cfg["section_name"], "/%s/" % SECTION)], cfg["home_h1"], cfg["home_lead"])
 
 
 def build(cfg, posts, out):
-    os.makedirs(out, exist_ok=True)
+    """Write only <out>/video-notes/. The hub owns everything else."""
+    sec = os.path.join(out, SECTION)
+    if os.path.isdir(sec):
+        shutil.rmtree(sec)
 
     def w(rel, text):
-        path = os.path.join(out, rel)
-        os.makedirs(os.path.dirname(path) or out, exist_ok=True)
+        path = os.path.join(sec, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
 
-    w("index.html", render_home(cfg, posts))
-    w("affiliate-disclosure/index.html", render_disclosure(cfg))
-    w("404.html", page(cfg, "Page not found | %s" % cfg["site_name"], "Page not found.", "/404.html",
-                       '<main class="w"><h1>Page not found</h1><p><a href="/">Back to the home page</a></p></main>', noindex=True))
+    w("index.html", render_index(cfg, posts))
     for p in posts:
         w("%s/index.html" % p["slug"], render_post(cfg, p))
-    today = max([p["date"] for p in posts] or [datetime.date.today().isoformat()])
-    urls = ["/"] + ["/%s/" % p["slug"] for p in posts] + ["/affiliate-disclosure/"]
-    w("sitemap.xml", '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">%s</urlset>\n' % "".join(
-        "<url><loc>https://%s%s</loc><lastmod>%s</lastmod></url>" % (cfg["host"], u, today) for u in urls))
-    w("robots.txt", "User-agent: *\nAllow: /\n\nSitemap: https://%s/sitemap.xml\n" % cfg["host"])
-    llms = ["# %s" % cfg["site_name"], "> YouTube video to blog post service, %s per video, plus sample posts that summarize YouTube videos on one topic." % cfg["order_price"], "", "## Pages",
-            "- [Home and order](https://%s/)" % cfg["host"]]
-    llms += ["- [%s](https://%s/%s/)" % (p["title"], cfg["host"], p["slug"]) for p in posts]
-    llms += ["- [Affiliate disclosure](https://%s/affiliate-disclosure/)" % cfg["host"], "", "## Facts",
-             "- Posts are AI-written summaries of public YouTube videos. Some product links are Amazon affiliate links."]
-    w("llms.txt", "\n".join(llms) + "\n")
+    w("posts.json", json.dumps([{"slug": p["slug"], "path": post_path(p), "title": p["title"], "date": p["date"]} for p in posts], indent=1) + "\n")
+
+
+def load_config(section_path, hub_path):
+    """Section config on top of the hub config. The Amazon tag comes from the hub config only."""
+    with open(hub_path, encoding="utf-8") as f:
+        cfg = json.load(f)
+    with open(section_path, encoding="utf-8") as f:
+        sec = json.load(f)
+    if "amazon_tag" in sec:
+        raise ValueError("amazon_tag belongs in the hub config only")
+    cfg.update(sec)
+    return cfg
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--posts", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument("--hub-config", required=True)
     ap.add_argument("--config", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "config.json"))
     a = ap.parse_args(argv)
-    with open(a.config, encoding="utf-8") as f:
-        cfg = json.load(f)
-    build(cfg, load_posts(a.posts), a.out)
-    print("built %s" % a.out)
+    build(load_config(a.config, a.hub_config), load_posts(a.posts), a.out)
+    print("built %s/%s" % (a.out, SECTION))
 
 
 if __name__ == "__main__":

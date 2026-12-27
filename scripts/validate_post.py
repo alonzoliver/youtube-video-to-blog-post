@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Reject a draft post that breaks the rules.
 
-  python3 scripts/validate_post.py <post.json> <transcripts dir holding <videoId>.txt> [--config site/config.json]
+  python3 scripts/validate_post.py <post.json> <transcripts dir holding <videoId>.txt> --hub-config <hub config.json> [--config site/config.json]
 
 Checks: schema, one phrase in title/slug, 2-5 videos with transcripts, rendered page carries the Amazon and
 FTC disclosures near the top and in the footer, every product is named in the transcript of the video it cites,
@@ -136,11 +136,11 @@ def main(argv=None):
     ap.add_argument("post")
     ap.add_argument("transcripts")
     ap.add_argument("--config", default=os.path.join(HERE, "..", "site", "config.json"))
+    ap.add_argument("--hub-config", required=True)
     a = ap.parse_args(argv)
     with open(a.post, encoding="utf-8") as f:
         post = json.load(f)
-    with open(a.config, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = build.load_config(a.config, a.hub_config)
     ids = [v.get("id", "") for v in post.get("videos", []) if isinstance(v, dict)]
     errs = validate(post, load_transcripts(a.transcripts, ids), cfg)
     for e in errs:
