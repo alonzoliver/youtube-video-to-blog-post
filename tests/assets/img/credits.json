@@ -1,0 +1,34 @@
+{
+ "cover-hub": {
+  "agency": "",
+  "alt": "Illustration of an open book, a shield and a play button on a blue background",
+  "author": "LinkedIdea Blogs",
+  "height": 800,
+  "kind": "illustration",
+  "license": "Original work, all rights reserved",
+  "source_url": "",
+  "width": 1200
+ },
+ "cover-video-notes": {
+  "agency": "",
+  "alt": "Illustration of a video player and a notes panel on an indigo background",
+  "author": "LinkedIdea Blogs",
+  "height": 800,
+  "kind": "illustration",
+  "license": "Original work, all rights reserved",
+  "source_url": "",
+  "width": 1200
+ },
+ "emergency-kit": {
+  "agency": "photo hosted by FEMA",
+  "alt": "Emergency preparedness bag with first aid supplies, flashlight, gloves, water and a poncho",
+  "author": "American Red Cross",
+  "height": 800,
+  "kind": "photo",
+  "license": "Public domain",
+  "license_url": "",
+  "original_file": "https://upload.wikimedia.org/wikipedia/commons/a/a0/FEMA_-_37174_-_Emergency_Preparedness_%22ready_to_go%22_kit..jpg",
+  "source_url": "https://commons.wikimedia.org/wiki/File:FEMA_-_37174_-_Emergency_Preparedness_%22ready_to_go%22_kit..jpg",
+  "width": 1200
+ }
+}
