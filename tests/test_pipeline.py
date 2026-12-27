@@ -16,7 +16,8 @@ import find  # noqa: E402
 import validate_post  # noqa: E402
 import write  # noqa: E402
 
-CFG = json.load(open(os.path.join(ROOT, "site", "config.json")))
+HUB = os.path.join(ROOT, "tests", "hub-config.json")  # test copy of the hub config (blogs.linkedidea.com)
+CFG = build.load_config(os.path.join(ROOT, "site", "config.json"), HUB)
 V1, V2 = "AAAAAAAAAAA", "BBBBBBBBBBB"
 T1 = "today we look at the Rode NT USB Mini and why a cardioid pattern helps in a noisy room " * 8
 T2 = "my pick is the Samson Q2U because it has both usb and xlr and costs little " * 8
@@ -71,10 +72,29 @@ class BuildTests(unittest.TestCase):
             os.makedirs(posts)
             json.dump(good_post(), open(os.path.join(posts, "best-budget-microphone-for-youtube.json"), "w"))
             build.build(CFG, build.load_posts(posts), out)
-            for f in ("index.html", "404.html", "sitemap.xml", "robots.txt", "llms.txt", "best-budget-microphone-for-youtube/index.html"):
-                self.assertTrue(os.path.exists(os.path.join(out, f)), f)
-            self.assertIn(CFG["order_url"], open(os.path.join(out, "index.html")).read())
-            self.assertIn("/best-budget-microphone-for-youtube/", open(os.path.join(out, "sitemap.xml")).read())
+            for f in ("index.html", "posts.json", "best-budget-microphone-for-youtube/index.html"):
+                self.assertTrue(os.path.exists(os.path.join(out, "video-notes", f)), f)
+            self.assertEqual(os.listdir(out), ["video-notes"])  # the hub owns everything else
+            self.assertIn(CFG["order_url"], open(os.path.join(out, "video-notes", "index.html")).read())
+            self.assertIn("/video-notes/best-budget-microphone-for-youtube/", open(os.path.join(out, "video-notes", "posts.json")).read())
+            page = open(os.path.join(out, "video-notes", "best-budget-microphone-for-youtube", "index.html")).read()
+            self.assertIn('<link rel="canonical" href="https://blogs.linkedidea.com/video-notes/best-budget-microphone-for-youtube/">', page)
+            self.assertIn('aria-label="Breadcrumb"', page)
+
+    def test_empty_index_says_posts_coming_and_has_order_button(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.makedirs(os.path.join(d, "p"))
+            build.build(CFG, build.load_posts(os.path.join(d, "p")), os.path.join(d, "o"))
+            h = open(os.path.join(d, "o", "video-notes", "index.html")).read()
+            self.assertIn("Posts are coming", h)
+            self.assertIn('href="https://buy.stripe.com/14A28j57U7rJ1H08nE8Ra01"', h)
+
+    def test_tag_in_section_config_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "c.json")
+            json.dump({"amazon_tag": "x-20"}, open(p, "w"))
+            with self.assertRaises(ValueError):
+                build.load_config(p, HUB)
 
 
 class ValidatorTests(unittest.TestCase):
@@ -193,14 +213,14 @@ class WriteTests(unittest.TestCase):
             json.dump(good_post(), open(os.path.join(work, topic["slug"], "post.json"), "w"))
             msgs = []
             cfgp = os.path.join(ROOT, "site", "config.json")
-            self.assertEqual(write.finish(topic["slug"], posts, out, work, cfgp, log=msgs.append), 0, msgs)
-            self.assertTrue(os.path.exists(os.path.join(out, topic["slug"], "index.html")))
+            self.assertEqual(write.finish(topic["slug"], posts, out, work, cfgp, HUB, log=msgs.append, rebuild_hub=False), 0, msgs)
+            self.assertTrue(os.path.exists(os.path.join(out, "video-notes", topic["slug"], "index.html")))
             # once the post exists, prepare skips the topic
             self.assertEqual(write.prepare(posts, work, lambda u: store[u], s3list, datetime.date(2027, 1, 5), log=lambda *_: None), [])
             bad = good_post()
             bad["products"].append({"name": "Nope", "video_id": V1, "context": "x"})
             json.dump(bad, open(os.path.join(work, topic["slug"], "post.json"), "w"))
-            self.assertEqual(write.finish(topic["slug"], posts, out, work, cfgp, log=lambda *_: None), 1)
+            self.assertEqual(write.finish(topic["slug"], posts, out, work, cfgp, HUB, log=lambda *_: None, rebuild_hub=False), 1)
 
 
 class FetchTests(unittest.TestCase):

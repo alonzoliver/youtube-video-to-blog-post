@@ -1,0 +1,14 @@
+{
+ "host": "blogs.linkedidea.com",
+ "site_name": "LinkedIdea Blogs",
+ "amazon_tag": "AMAZON_TAG_PENDING",
+ "contact_email": "admin@jlcollectionllc.com",
+ "company": "JL Collection LLC",
+ "address": "113 Mill Plain Rd #1043, Danbury, CT 06811, United States",
+ "full_privacy_url": "https://www.linkedidea.com/privacy",
+ "updated": "2026-12-27",
+ "sections": [
+  {"slug": "readykit", "name": "ReadyKit", "type": "articles", "description": "Home emergency and power outage readiness guides, with every fact cited to an official source."},
+  {"slug": "video-notes", "name": "Video Notes", "type": "generated", "description": "Plain-language summaries of YouTube videos on one topic, plus a $1.99 service that turns your own video into a blog post."}
+ ]
+}

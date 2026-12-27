@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Step 3 (runs on the Kiro host): prepare writing inputs, then validate and place finished drafts.
 
-  python3 scripts/write.py prepare --posts-dir <linkedidea>/infrastructure/poc-site-src/youtube-video-to-blog-post/posts [--work DIR]
-  python3 scripts/write.py finish <slug> --posts-dir <posts dir> --site-out <linkedidea>/infrastructure/poc-sites/youtube-video-to-blog-post [--work DIR]
+  python3 scripts/write.py prepare --posts-dir <linkedidea>/infrastructure/poc-site-src/blogs/sections/video-notes/posts [--work DIR]
+  python3 scripts/write.py finish <slug> --posts-dir <posts dir> --site-out <linkedidea>/infrastructure/poc-sites/blogs --hub-config <linkedidea>/infrastructure/poc-site-src/blogs/config.json [--work DIR]
 
 prepare: for each queued topic with no post yet and ALL transcripts uploaded, download the transcripts to
 <work>/<slug>/transcripts/ and write <work>/<slug>/prompt.md from prompts/write_post.md. It prints one line per
@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -79,12 +80,11 @@ def prepare(posts_dir, work, s3get, s3list, today, log=print):
     return ready
 
 
-def finish(slug, posts_dir, site_out, work, config_path, log=print):
+def finish(slug, posts_dir, site_out, work, config_path, hub_config, log=print, rebuild_hub=True):
     post_path = os.path.join(work, slug, "post.json")
     with open(post_path, encoding="utf-8") as f:
         post = json.load(f)
-    with open(config_path, encoding="utf-8") as f:
-        cfg = json.load(f)
+    cfg = build.load_config(config_path, hub_config)
     if post.get("slug") != slug:
         log("REJECT: post slug does not match %s" % slug)
         return 1
@@ -97,7 +97,10 @@ def finish(slug, posts_dir, site_out, work, config_path, log=print):
     os.makedirs(posts_dir, exist_ok=True)
     shutil.copyfile(post_path, os.path.join(posts_dir, slug + ".json"))
     build.build(cfg, build.load_posts(posts_dir), site_out)
-    log("OK: %s placed in %s and site rebuilt in %s" % (slug, posts_dir, site_out))
+    if rebuild_hub:  # the hub build writes sitemap.xml and the home page
+        hub_build = os.path.join(os.path.dirname(os.path.abspath(hub_config)), "build.py")
+        subprocess.run([sys.executable, hub_build, "--out", site_out, "--config", hub_config], check=True)
+    log("OK: %s placed in %s and hub rebuilt in %s" % (slug, posts_dir, site_out))
     return 0
 
 
@@ -113,11 +116,12 @@ def main(argv=None):
     f.add_argument("--site-out", required=True)
     f.add_argument("--work", default=default_work())
     f.add_argument("--config", default=os.path.join(HERE, "..", "site", "config.json"))
+    f.add_argument("--hub-config", required=True)
     a = ap.parse_args(argv)
     if a.cmd == "prepare":
         prepare(a.posts_dir, a.work, lambda u: common.s3_get(u, PROFILE), lambda u: common.s3_list(u, PROFILE), datetime.date.today())
         return 0
-    return finish(a.slug, a.posts_dir, a.site_out, a.work, a.config)
+    return finish(a.slug, a.posts_dir, a.site_out, a.work, a.config, a.hub_config)
 
 
 if __name__ == "__main__":

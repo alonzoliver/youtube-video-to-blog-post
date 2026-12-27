@@ -1,13 +1,13 @@
-# Operations: youtube-video-to-blog-post.linkedidea.com
+# Operations: blogs.linkedidea.com/video-notes/
 
-Two jobs: sample posts that summarize YouTube videos on one topic (with Amazon Associates links for products named in the videos), and the $1.99 order button for the "YouTube video to blog post" service (Stripe Payment Link in `site/config.json`).
+Two jobs: sample posts that summarize YouTube videos on one topic (with Amazon Associates links for products named in the videos), and the $1.99 order button for the "YouTube video to blog post" service (Stripe Payment Link in `site/config.json`). Part of the blogs hub; youtube-video-to-blog-post.linkedidea.com redirects to it.
 
 ## Where things live
 | Thing | Place |
 |---|---|
 | Site generator, config, pipeline scripts | this repo |
-| Deployed static site | alonzoliver/linkedidea `infrastructure/poc-sites/youtube-video-to-blog-post/` (shared dev PocHosting; the pipeline deploys it) |
-| Post sources (JSON) | alonzoliver/linkedidea `infrastructure/poc-site-src/youtube-video-to-blog-post/posts/<slug>.json` |
+| Deployed static site | alonzoliver/linkedidea `infrastructure/poc-sites/blogs/` (shared dev PocHosting, folder `blogs`; the pipeline deploys it). This repo writes only `video-notes/`; the hub build writes the rest |
+| Post sources (JSON) | alonzoliver/linkedidea `infrastructure/poc-site-src/blogs/sections/video-notes/posts/<slug>.json` |
 | Queue and transcripts | `s3://kk-aidev-cdk-203644095638-us-east-1/ai-dev-poc/blog/{queue,transcripts}/` |
 | Topics | `topics.json` (owner edits; phrase = the one search phrase per post) |
 
@@ -29,7 +29,7 @@ Target $0 beyond Kiro credits.
 
 ## Amazon Associates rules to follow
 - Not yet an associate: leave `amazon_tag` as `AMAZON_TAG_PENDING`. The site then renders plain Amazon search links and says so. It does NOT claim "I earn from qualifying purchases".
-- After approval, set `amazon_tag` in `site/config.json` to the real store ID and rebuild every post. The site then shows "As an Amazon Associate I earn from qualifying purchases." near the top of every post, above the product list and in the footer, plus the FTC affiliate text.
+- After approval, set `amazon_tag` in the hub config (`infrastructure/poc-site-src/blogs/config.json` in alonzoliver/linkedidea, the one tag for every section), run the hub build and rebuild the posts. The site then shows "As an Amazon Associate I earn from qualifying purchases." near the top of every post, above the product list and in the footer, plus the FTC affiliate text.
 - Links only on the approved site. No affiliate links in email, PDFs or other offline material (the $1.99 deliveries must not contain them).
 - No prices, ratings or reviews copied from Amazon. Link only products named in a source video (the validator enforces this).
 - Qualifying sales: Amazon closes an account with fewer than 3 qualifying sales in the first 180 days. Keep the site getting traffic and apply only after it has real posts; re-read Amazon's current Operating Agreement before applying (these rules change).
@@ -39,7 +39,7 @@ Rejects a post that: lacks the Amazon or FTC disclosure in the rendered page (to
 
 ## Kill date and metric
 - Live date: TBD (set when the parent deploys). Kill date: live date + 60 days.
-- Metric: Search Console clicks on the post phrases and paid Stripe orders. Keep if there is at least 1 paid order or 100 clicks by the kill date. Kill (remove the folder from `poc-sites`) if there are 0 impressions by live date + 30 days.
+- Metric: Search Console clicks on the post phrases and paid Stripe orders. Keep if there is at least 1 paid order or 100 clicks by the kill date. Kill (remove the section from the hub) if there are 0 impressions by live date + 30 days.
 - First-dollar path: one Stripe order of $1.99, or the first qualifying Amazon sale.
 
 ## Owner must supply
