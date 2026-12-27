@@ -1,0 +1,8 @@
+{
+  "note": "PLACEHOLDER topics. The owner replaces these. phrase = the one search phrase for the post (goes in title, H1 and URL). query = what to search on YouTube (optional, defaults to phrase). A topic is queued once; add new phrases for new posts.",
+  "topics": [
+    {"phrase": "best budget microphone for youtube", "query": "best budget microphone for YouTube beginners"},
+    {"phrase": "home office desk setup ideas", "query": "home office desk setup ideas"},
+    {"phrase": "beginner camera for youtube videos", "query": "best beginner camera for YouTube videos"}
+  ]
+}
